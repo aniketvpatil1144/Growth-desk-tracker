@@ -1,0 +1,81 @@
+// Growth Desk: Revenue, Forecast & DSO Tracker: DAX measures
+// Model: star schema. Facts: revenue_actuals, targets, forecast_snapshots, invoices, pnl_monthly, forecast_submissions
+// Dimensions: dim_month (marked as date table on [month]), dim_vertical, dim_client, engagement_lines
+
+// ---------- Revenue vs target ----------
+Revenue Actual = SUM ( revenue_actuals[actual_inr] )
+Target = SUM ( targets[target_inr] )
+Achievement % = DIVIDE ( [Revenue Actual], [Target] )
+Gap to Target = [Revenue Actual] - [Target]
+RAG Status =
+    SWITCH ( TRUE (),
+        ISBLANK ( [Achievement %] ), BLANK (),
+        [Achievement %] >= 0.98, "Green",
+        [Achievement %] >= 0.90, "Amber",
+        "Red" )
+RAG Colour = SWITCH ( [RAG Status], "Green", "#22C55E", "Amber", "#FBBF24", "Red", "#EF4444" )
+
+Revenue FYTD = TOTALYTD ( [Revenue Actual], dim_month[month], "31/3" )
+Target FYTD =
+    CALCULATE ( [Target], DATESYTD ( dim_month[month], "31/3" ), dim_month[is_actual] = 1 )
+Revenue MoM % =
+    VAR prev = CALCULATE ( [Revenue Actual], DATEADD ( dim_month[month], -1, MONTH ) )
+    RETURN DIVIDE ( [Revenue Actual] - prev, prev )
+
+// ---------- Forecast ----------
+Latest Cycle = DATE ( 2026, 11, 1 )
+Forecast Committed =
+    CALCULATE ( SUM ( forecast_snapshots[forecast_inr] ),
+        forecast_snapshots[cycle_month] = [Latest Cycle], forecast_snapshots[stage] = "Active" )
+Pipeline Total =
+    CALCULATE ( SUM ( forecast_snapshots[forecast_inr] ),
+        forecast_snapshots[cycle_month] = [Latest Cycle], forecast_snapshots[stage] = "Proposal" )
+Win Rate Value = SELECTEDVALUE ( 'Win Rate'[Win Rate], 0.45 )        // what-if parameter 0-100%
+Price Rise Value = SELECTEDVALUE ( 'Price Rise'[Price Rise], 0 )     // what-if parameter 0-10%
+Pipeline Weighted = [Pipeline Total] * [Win Rate Value]
+FY Target = CALCULATE ( [Target], ALL ( dim_month ) )
+FY Outlook =
+    CALCULATE ( [Revenue Actual], ALL ( dim_month ) )
+        + [Forecast Committed] * ( 1 + [Price Rise Value] )
+        + [Pipeline Weighted]
+FY Outlook % = DIVIDE ( [FY Outlook], [FY Target] )
+
+// accuracy of the forecast made one month ahead
+Forecast 1M Ahead =
+    CALCULATE ( SUM ( forecast_snapshots[forecast_inr] ),
+        forecast_snapshots[horizon_months] = 1, forecast_snapshots[stage] = "Active",
+        TREATAS ( VALUES ( dim_month[month] ), forecast_snapshots[forecast_month] ) )
+Forecast Accuracy % = 1 - DIVIDE ( ABS ( [Forecast 1M Ahead] - [Revenue Actual] ), [Revenue Actual] )
+Forecast Bias % = DIVIDE ( [Forecast 1M Ahead] - [Revenue Actual], [Revenue Actual] )
+On-time Submissions % =
+    DIVIDE ( CALCULATE ( COUNTROWS ( forecast_submissions ), forecast_submissions[status] = "On time" ),
+             COUNTROWS ( forecast_submissions ) )
+
+// ---------- Collections ----------
+Month End = ENDOFMONTH ( dim_month[month] )
+Receivables =
+    VAR me = MAX ( dim_month[month] ) + DAY ( EOMONTH ( MAX ( dim_month[month] ), 0 ) ) - 1
+    RETURN CALCULATE ( SUM ( invoices[amount_inr] ),
+        invoices[invoice_date] <= me,
+        ISBLANK ( invoices[paid_date] ) || invoices[paid_date] > me,
+        REMOVEFILTERS ( dim_month ) )
+Billed = CALCULATE ( SUM ( invoices[amount_inr] ), TREATAS ( VALUES ( dim_month[month] ), invoices[invoice_date] ) )
+DSO Days = DIVIDE ( [Receivables], [Billed] ) * MAX ( dim_month[days] )
+DSO vs Policy = [DSO Days] - 45
+Overdue =
+    CALCULATE ( SUM ( invoices[amount_inr] ), ISBLANK ( invoices[paid_date] ), invoices[due_date] < DATE ( 2026, 11, 30 ) )
+Days Past Due = MAX ( 0, DATEDIFF ( MAX ( invoices[due_date] ), DATE ( 2026, 11, 30 ), DAY ) )
+
+// ---------- P&L ----------
+PnL Revenue = SUM ( pnl_monthly[revenue_inr] )
+Direct Cost = SUM ( pnl_monthly[people_cost_inr] ) + SUM ( pnl_monthly[other_direct_cost_inr] )
+Gross Margin = [PnL Revenue] - [Direct Cost]
+Gross Margin % = DIVIDE ( [Gross Margin], [PnL Revenue] )
+Avg Headcount = AVERAGE ( pnl_monthly[headcount] )
+Revenue per Head = DIVIDE ( [PnL Revenue], SUM ( pnl_monthly[headcount] ) )
+
+// ---------- Clients ----------
+Active Clients = CALCULATE ( DISTINCTCOUNT ( engagement_lines[client_id] ), revenue_actuals )
+Top 10 Client Share =
+    VAR top10 = TOPN ( 10, VALUES ( dim_client[client_id] ), [Revenue Actual] )
+    RETURN DIVIDE ( CALCULATE ( [Revenue Actual], top10 ), CALCULATE ( [Revenue Actual], ALL ( dim_client ) ) )

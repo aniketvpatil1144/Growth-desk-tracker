@@ -1,0 +1,78 @@
+{
+  "name": "Aniket Patil - Growth Desk (navy and gold)",
+  "dataColors": [
+    "#FFC21A",
+    "#4CC9F0",
+    "#7B61FF",
+    "#2EC4B6",
+    "#FF7AA8",
+    "#3A86FF",
+    "#F59E0B",
+    "#22C55E"
+  ],
+  "good": "#22C55E",
+  "neutral": "#FBBF24",
+  "bad": "#EF4444",
+  "background": "#0B0F2E",
+  "foreground": "#EEF1FF",
+  "tableAccent": "#FFC21A",
+  "textClasses": {
+    "title": {
+      "fontFace": "Segoe UI Semibold",
+      "fontSize": 12,
+      "color": "#EEF1FF"
+    },
+    "label": {
+      "fontFace": "Segoe UI",
+      "fontSize": 10,
+      "color": "#A9B0D6"
+    },
+    "callout": {
+      "fontFace": "Segoe UI Semibold",
+      "fontSize": 26,
+      "color": "#EEF1FF"
+    }
+  },
+  "visualStyles": {
+    "page": {
+      "*": {
+        "background": [
+          {
+            "color": {
+              "solid": {
+                "color": "#EAEAEA"
+              }
+            },
+            "transparency": 0
+          }
+        ]
+      }
+    },
+    "*": {
+      "*": {
+        "background": [
+          {
+            "show": true,
+            "color": {
+              "solid": {
+                "color": "#FFFFFF"
+              }
+            },
+            "transparency": 0
+          }
+        ],
+        "border": [
+          {
+            "show": false
+          }
+        ],
+        "dropShadow": [
+          {
+            "show": true,
+            "preset": "BottomRight"
+          }
+        ]
+      }
+    }
+  }
+}
